@@ -1,0 +1,63 @@
+# Cloud training config for single RTX 4090
+# Run from: Kronos/finetune_csv
+
+data:
+  data_path: "../data_kronos_long.csv"
+  lookback_window: 512
+  predict_window: 48
+  max_context: 512
+  clip: 5.0
+  train_ratio: 0.9
+  val_ratio: 0.1
+  test_ratio: 0.0
+
+training:
+  # Formal cloud run
+  tokenizer_epochs: 12
+  basemodel_epochs: 16
+  batch_size: 24
+  log_interval: 50
+  num_workers: 4
+  seed: 42
+
+  tokenizer_learning_rate: 0.0002
+  predictor_learning_rate: 0.00004
+
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  adam_weight_decay: 0.1
+  accumulation_steps: 1
+
+model_paths:
+  # Use local downloaded pretrained weights on cloud to avoid HF init mismatch
+  pretrained_tokenizer: "../pretrained/Kronos-Tokenizer-base"
+  pretrained_predictor: "../pretrained/Kronos-small"
+
+  exp_name: "hk_run_cloud_4090"
+  base_path: "./finetuned"
+
+  base_save_path: ""
+  finetuned_tokenizer: ""
+
+  tokenizer_save_name: "tokenizer"
+  basemodel_save_name: "basemodel"
+
+experiment:
+  name: "kronos_custom_finetune_cloud"
+  description: "Cloud single-GPU (4090) formal finetune on custom HK dataset"
+  use_comet: false
+
+  train_tokenizer: true
+  train_basemodel: true
+  skip_existing: false
+
+  pre_trained_tokenizer: true
+  pre_trained_predictor: true
+
+device:
+  use_cuda: true
+  device_id: 0
+
+distributed:
+  use_ddp: false
+  backend: nccl
