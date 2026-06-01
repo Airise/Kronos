@@ -13,16 +13,16 @@ data:
   test_ratio: 0.0
 
 training:
-  # local smoke setup before cloud full run
-  tokenizer_epochs: 2
-  basemodel_epochs: 2
-  batch_size: 16
+  # local trend-forecast optimization setup (RTX 3060 6GB friendly)
+  tokenizer_epochs: 8
+  basemodel_epochs: 16
+  batch_size: 8
   log_interval: 20
   num_workers: 2
   seed: 42
   
   tokenizer_learning_rate: 0.0002
-  predictor_learning_rate: 0.00004
+  predictor_learning_rate: 0.00001
   
   adam_beta1: 0.9
   adam_beta2: 0.95
@@ -31,6 +31,17 @@ training:
   # gradient accumulation steps for tokenizer training
   accumulation_steps: 1
 
+  # parameter-efficient tuning (freeze strategy)
+  freeze_predictor_backbone: true
+  unfreeze_last_n_layers: 4
+
+  # LoRA tuning (disabled, fallback to stable freeze strategy)
+  use_lora: false
+  lora_r: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  lora_target_modules: ["q_proj", "k_proj", "v_proj", "o_proj"]
+
 # model path configuration
 model_paths:
   # pretrained model path
@@ -38,8 +49,8 @@ model_paths:
   pretrained_predictor: "NeoQuasar/Kronos-small"
   
   # experiment name - other paths will be generated based on this
-  exp_name: "hk_run_local_smoke"
-  base_path: "./finetune_csv/finetuned/"
+  exp_name: "hk_run_local_lora_clean_v1"
+  base_path: "./finetuned/"
 
   # the following paths will be generated based on exp_name, no need to modify manually
   # way 1: leave empty string, the system will generate the full path
@@ -59,7 +70,7 @@ experiment:
   use_comet: false
   
   # control the training phase
-  train_tokenizer: true
+  train_tokenizer: false
   train_basemodel: true
   
   # if true, skip the existing model training

@@ -1,0 +1,13 @@
+{
+  "n_trades": 10,
+  "top_k": 10,
+  "avg_trade_return": 0.015921810316121478,
+  "win_rate": 0.8,
+  "portfolio_return": 0.015921810316121478,
+  "annualized_return_proxy": 6.318057093932867,
+  "max_drawdown_proxy": 0.0,
+  "sharpe_proxy": 0.0,
+  "fee_bps": 10.0,
+  "slippage_bps": 5.0,
+  "hold_period": 5
+}

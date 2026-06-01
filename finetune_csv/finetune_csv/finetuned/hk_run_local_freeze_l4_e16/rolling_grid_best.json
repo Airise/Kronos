@@ -1,0 +1,11 @@
+{
+  "top_k": 10.0,
+  "hold_period": 5.0,
+  "n_windows": 7.0,
+  "n_valid_windows": 7.0,
+  "mean_portfolio_return": 0.00563399366479663,
+  "std_portfolio_return": 0.025813440847509864,
+  "positive_window_ratio": 0.7142857142857143,
+  "mean_win_rate": 0.5142857142857142,
+  "mean_n_trades": 10.0
+}

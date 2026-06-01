@@ -149,6 +149,13 @@ class CustomFinetuneConfig:
         self.adam_beta2 = training_config.get('adam_beta2', 0.95)
         self.adam_weight_decay = training_config.get('adam_weight_decay', 0.1)
         self.accumulation_steps = training_config.get('accumulation_steps', 1)
+        self.freeze_predictor_backbone = training_config.get('freeze_predictor_backbone', False)
+        self.unfreeze_last_n_layers = training_config.get('unfreeze_last_n_layers', 2)
+        self.use_lora = training_config.get('use_lora', False)
+        self.lora_r = training_config.get('lora_r', 8)
+        self.lora_alpha = training_config.get('lora_alpha', 16)
+        self.lora_dropout = training_config.get('lora_dropout', 0.05)
+        self.lora_target_modules = training_config.get('lora_target_modules', ['q_proj', 'k_proj', 'v_proj', 'o_proj'])
         
         model_paths = self.loader.get_model_paths()
         self.exp_name = model_paths.get('exp_name', 'default_experiment')

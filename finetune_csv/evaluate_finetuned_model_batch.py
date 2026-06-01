@@ -30,8 +30,8 @@ def calc_metrics(y_true: pd.DataFrame, y_pred: pd.DataFrame, cols: list[str]) ->
 def main() -> None:
     parser = argparse.ArgumentParser(description="Batch evaluation for finetuned Kronos model.")
     parser.add_argument("--data", default="../data_kronos_long.csv")
-    parser.add_argument("--tokenizer", default="Y:/Kronos/finetune_csv/finetune_csv/finetuned/hk_run_local_smoke/tokenizer/best_model")
-    parser.add_argument("--model", default="Y:/Kronos/finetune_csv/finetune_csv/finetuned/hk_run_local_smoke/basemodel/best_model")
+    parser.add_argument("--tokenizer", default="./finetuned/hk_run_local_lora_clean_v1/tokenizer/best_model")
+    parser.add_argument("--model", default="./finetuned/hk_run_local_lora_clean_v1/basemodel/best_model")
     parser.add_argument("--lookback", type=int, default=192)
     parser.add_argument("--pred_len", type=int, default=24)
     parser.add_argument("--max_symbols", type=int, default=30)

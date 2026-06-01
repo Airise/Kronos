@@ -21,6 +21,12 @@ sys.path.append('../')
 from model import Kronos, KronosTokenizer, KronosPredictor
 from config_loader import CustomFinetuneConfig
 
+try:
+    from peft import LoraConfig, get_peft_model, TaskType
+    PEFT_AVAILABLE = True
+except Exception:
+    PEFT_AVAILABLE = False
+
 
 class CustomKlineDataset(Dataset):
     
@@ -236,6 +242,101 @@ def create_dataloaders(config):
     return train_loader, val_loader, train_dataset, val_dataset, train_sampler, val_sampler
 
 
+def apply_freeze_strategy(model, config, logger):
+    if not getattr(config, 'freeze_predictor_backbone', False):
+        logger.info("Freeze strategy: disabled (full fine-tuning)")
+        return
+
+    total_params = 0
+    trainable_params = 0
+
+    # 1) freeze all first
+    for p in model.parameters():
+        p.requires_grad = False
+
+    # 2) unfreeze final projection heads (common names)
+    head_keywords = ["lm_head", "head", "proj", "output"]
+    for n, p in model.named_parameters():
+        lname = n.lower()
+        if any(k in lname for k in head_keywords):
+            p.requires_grad = True
+
+    # 3) optionally unfreeze last N transformer layers if detectable
+    n_unfreeze = max(0, int(getattr(config, 'unfreeze_last_n_layers', 0)))
+    if n_unfreeze > 0:
+        blocks = []
+        for module_name, module in model.named_modules():
+            lname = module_name.lower()
+            if any(k in lname for k in ["layers", "blocks", "h."]):
+                blocks.append((module_name, module))
+
+        # fallback: pick modules named with layer indices
+        if blocks:
+            seen = set()
+            uniq = []
+            for name, module in blocks:
+                if name not in seen:
+                    seen.add(name)
+                    uniq.append((name, module))
+            for _, module in uniq[-n_unfreeze:]:
+                for p in module.parameters():
+                    p.requires_grad = True
+
+    for p in model.parameters():
+        total_params += p.numel()
+        if p.requires_grad:
+            trainable_params += p.numel()
+
+    ratio = (trainable_params / max(total_params, 1)) * 100.0
+    logger.info(
+        f"Freeze strategy enabled: trainable params {trainable_params:,}/{total_params:,} ({ratio:.2f}%)"
+    )
+
+
+def apply_lora_strategy(model, config, logger):
+    use_lora = bool(getattr(config, 'use_lora', False))
+    logger.info(f"[LoRA Debug] config.use_lora={use_lora}")
+    logger.info(f"[LoRA Debug] PEFT_AVAILABLE={PEFT_AVAILABLE}")
+
+    if not use_lora:
+        logger.info("LoRA strategy: disabled")
+        return model
+
+    if not PEFT_AVAILABLE:
+        raise ImportError("LoRA is enabled but peft is not installed. Please run: pip install peft")
+
+    target_modules = getattr(config, 'lora_target_modules', ['q_proj', 'k_proj', 'v_proj', 'o_proj'])
+    logger.info(f"[LoRA Debug] target_modules={target_modules}")
+
+    # Debug: check potential module name matches before wrapping
+    module_names = [n for n, _ in model.named_modules()]
+    match_hits = []
+    for name in module_names:
+        lname = name.lower()
+        if any(t.lower() in lname for t in target_modules):
+            match_hits.append(name)
+    logger.info(f"[LoRA Debug] matched_module_count={len(match_hits)}")
+    if len(match_hits) > 0:
+        logger.info(f"[LoRA Debug] matched_modules_preview={match_hits[:30]}")
+
+    lora_cfg = LoraConfig(
+        task_type=TaskType.FEATURE_EXTRACTION,
+        r=int(getattr(config, 'lora_r', 8)),
+        lora_alpha=int(getattr(config, 'lora_alpha', 16)),
+        lora_dropout=float(getattr(config, 'lora_dropout', 0.05)),
+        target_modules=target_modules,
+        bias="none",
+    )
+
+    wrapped = get_peft_model(model, lora_cfg)
+    wrapped.print_trainable_parameters()
+    logger.info(
+        f"LoRA enabled: r={getattr(config, 'lora_r', 8)}, alpha={getattr(config, 'lora_alpha', 16)}, "
+        f"dropout={getattr(config, 'lora_dropout', 0.05)}, target_modules={target_modules}"
+    )
+    return wrapped
+
+
 def train_model(model, tokenizer, device, config, save_dir, logger):
     logger.info("Starting training...")
     use_ddp = dist.is_available() and dist.is_initialized()
@@ -391,7 +492,7 @@ def main():
     if getattr(config, 'pre_trained_tokenizer', True):
         tokenizer = KronosTokenizer.from_pretrained(config.finetuned_tokenizer_path)
     else:
-        import json, os
+        import json
         print("pre_trained_tokenizer=False, randomly initializing Tokenizer architecture for training")
         cfg_path_tok = os.path.join(config.pretrained_tokenizer_path if hasattr(config, 'pretrained_tokenizer_path') else config.finetuned_tokenizer_path, 'config.json')
         with open(cfg_path_tok, 'r') as f:
@@ -418,7 +519,7 @@ def main():
     if getattr(config, 'pre_trained_predictor', True):
         model = Kronos.from_pretrained(config.pretrained_predictor_path)
     else:
-        import json, os
+        import json
         print("pre_trained_predictor=False, randomly initializing Predictor architecture for training")
         cfg_path = os.path.join(config.pretrained_predictor_path, 'config.json')
         with open(cfg_path, 'r') as f:
@@ -439,6 +540,9 @@ def main():
     
     tokenizer = tokenizer.to(device)
     model = model.to(device)
+
+    model = apply_lora_strategy(model, config, logger)
+    apply_freeze_strategy(model, config, logger)
     
     model_size = sum(p.numel() for p in model.parameters())
     logger.info(f"Model parameters: {model_size:,}")
